@@ -73,6 +73,8 @@ async function rooms() {
   // Same gift from two people at the same moment.
   const race = await a.js(`Promise.all(['x','y'].map(c=>fetch('/api'+location.pathname.replace('/r/','/rooms/')+'/pick',{method:'POST',body:JSON.stringify({token:c.repeat(20),nick:c,gift:'동시선물'})}).then(r=>r.json()))).then(r=>JSON.stringify(r))`);
   expect('simultaneous picks: one accepted, one clash', race.includes('"ok"') && race.includes('"clash"'), race);
+  const lock = await a.js(`(async()=>{let last;for(let i=0;i<16;i++)last=await(await fetch('/api'+location.pathname.replace('/r/','/rooms/')+'/pick',{method:'POST',body:JSON.stringify({token:'z'.repeat(20),nick:'z',gift:'동시선물'})})).json();return JSON.stringify(last)})()`);
+  expect('guessing locks the room', lock.includes('tries'), lock);
   const bad = await a.js(`fetch('/api/rooms',{method:'POST',body:JSON.stringify({title:'<img src=x>',day:'2020-01-01'})}).then(async r=>r.status+(await r.text()))`);
   expect('past date refused', bad.startsWith('400'), bad);
   expect('room console clean', a.errors().filter((e) => !e.includes('400')).length + b.errors().length === 0, [...a.errors(), ...b.errors()].join(' ; '));

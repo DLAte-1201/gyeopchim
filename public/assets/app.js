@@ -165,7 +165,7 @@ if (state.kind === 'room') {
           button.textContent = S.room.change;
           seats((await me()).chosen);
         }
-        if (r.clash) f.gift.select();
+        if (r.clash) { $('#warn').textContent = ''; f.gift.select(); }
       } catch { msg.className = 'msg'; msg.textContent = S.state.send; }
       button.disabled = false;
     });

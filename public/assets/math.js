@@ -13,6 +13,7 @@ const key = (name) => {
 export const shown = (name) => (SPELLINGS.some(([from]) => from === short(name).normalize('NFC').toLowerCase()) ? key(name) : short(name));
 // "정관장" and "정관장 에브리타임" are one gift: the shorter name opens the longer one, word for word.
 const opens = (a, b) => a === b || b.startsWith(`${a} `);
+export const countsAs = (head, name) => opens(key(head), key(name));
 export const sameGift = (x, y) => { const a = key(x), b = key(y); return opens(a, b) || opens(b, a); };
 
 // Adds to every answer: said = the name the AI gave first, first = the gift it counts as.

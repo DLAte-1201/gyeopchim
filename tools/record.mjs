@@ -54,7 +54,7 @@ const answered = async (t, text) => { await t.until(`${msg}.includes(${JSON.stri
 
 try {
 const a = await phone('/');
-await a.frame(sec(2.6));          // the result comes first
+await a.frame(sec(3.4));          // the result comes first
 await a.tap('#again');
 await a.frame(sec(3));
 await a.tap('[data-step="1"]');
@@ -62,7 +62,7 @@ await a.frame(sec(1.8));
 await a.tap('[data-step="-1"]');
 await a.frame(sec(1.6));
 await a.scrollTo('.others', 14, 34);
-await a.frame(sec(5));            // which question clashes most
+await a.frame(sec(6.5));            // which question clashes most
 await a.scrollTo('.rare', 150, 44);
 await a.frame(sec(2.6));
 const pick = await a.js("document.querySelector('[data-take]').dataset.take");
@@ -70,7 +70,7 @@ await a.tap('[data-take]');
 await sleep(900);
 await a.js("document.activeElement.blur()");
 await a.scrollTo('#make', 20, 10);
-await a.frame(sec(1.4));
+await a.frame(sec(3.4));
 await a.type('#mk [name=title]', '엄마 생신');
 await a.js("document.querySelector('#mk').day.value = new Date(Date.now()+12*864e5).toISOString().slice(0,10)");
 await a.frame(sec(0.8));
@@ -78,7 +78,7 @@ await a.tap('#mk button');
 await a.until("location.pathname.startsWith('/r/') && document.readyState==='complete' && document.querySelector('#pickform')");
 await a.js('document.fonts.ready.then(()=>1)');
 await a.ready();
-await a.frame(sec(2.4));
+await a.frame(sec(3.4));
 const room = await a.js('location.pathname');
 const top = await a.js("JSON.parse(document.querySelector('#state').textContent).rows[0].name");
 await a.scrollTo('#pickform', 150, 18);
@@ -98,11 +98,11 @@ const turn = async (nick, gift) => { // another person's phone
 };
 const b = await turn('둘째', top);
 await answered(b, '안 겹쳐요');
-await b.frame(sec(2.6));
+await b.frame(sec(3.4));
 
 const c = await turn('막내', `${pick} 스카프`);
 await answered(c, '이미 누가');
-await c.frame(sec(3));
+await c.frame(sec(4));
 await c.js("document.querySelector('#pickform').gift.value=''");
 await c.type('#pickform [name=gift]', '가족사진 액자');
 await c.tap('#pickform button');
