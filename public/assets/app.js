@@ -1,5 +1,6 @@
-import { clashChance, percent, gather, clothsFor, short } from './math.js';
+import { tableHtml, quotesHtml } from './view.js';
 import { S } from './ko.js';
+import { medBy } from './meds.js';
 
 const $ = (s) => document.querySelector(s);
 const state = JSON.parse($('#state').textContent);
@@ -12,162 +13,143 @@ const toast = (text, ms = 2600) => {
 };
 // Any wait longer than two seconds is said out loud on the page.
 const slowNotice = () => setTimeout(() => toast(S.state.slow, 0), 2000);
-const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? '', className: cls ?? '' });
 
-async function post(url, body) {
-  const slow = slowNotice();
+async function post(url, body = {}, quiet) {
+  const slow = quiet ? 0 : slowNotice();
   try {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
-    const out = await res.json();
     if (res.status >= 500) throw new Error('server');
-    return out;
-  } finally {
-    clearTimeout(slow);
-    toast('');
-  }
+    return await res.json();
+  } finally { if (!quiet) { clearTimeout(slow); toast(''); } }
 }
+async function share(title, text, url) {
+  try {
+    if (navigator.share) return await navigator.share({ title, text, url });
+    await navigator.clipboard.writeText(url);
+    toast(S.family.copied);
+  } catch (err) { if (err.name !== 'AbortError') prompt(title, url); }
+}
+// Runs one request for a button: no double taps, failures are said on the page.
+const once = (button, job) => async (e) => {
+  e?.preventDefault();
+  button.disabled = true;
+  try { await job(); } catch { toast(S.state.send, 5000); }
+  button.disabled = false;
+};
 
-if (state.kind === 'topic') {
-  let n = state.n;
-  const ask = $('#ask');
-  const go = () => {
-    slowNotice();
-    location.href = `/g/${encodeURIComponent(ask.topic.value)}?n=${n}`;
-  };
-  ask.topic.addEventListener('change', go);
-  ask.addEventListener('submit', (e) => { e.preventDefault(); go(); });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-copy]');
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); toast(S.quotes.copied); } catch { prompt(S.quotes.ask, b.dataset.copy); }
+});
 
-  const draw = (move) => {
-    const party = gather(state.answers, n);
-    const times = {};
-    for (const a of party) times[a.first.slug] = (times[a.first.slug] || 0) + 1;
-    const cloths = clothsFor(state.rows, party.map((a) => a.first.slug));
-    const ul = $('#stage');
-    ul.dataset.n = n;
-    ul.replaceChildren(...party.map((a, i) => {
-      const same = times[a.first.slug] > 1;
-      const li = el('li', '', `${same ? 'same' : ''} ${move ? 'drop' : ''}`);
-      li.style.setProperty('--i', i);
-      li.innerHTML = `<svg class="bundle c${cloths.get(a.first.slug)}" viewBox="0 0 120 116" aria-hidden="true"><use href="#bojagi"/></svg>`;
-      li.append(el('b', short(a.said.name)), el('small', S.stage.from(a.ai, a.week)));
-      if (same) li.append(el('em', S.stage.same));
-      return li;
-    }));
-    const k = Math.max(0, ...Object.values(times));
-    $('#round').textContent = k > 1 ? S.stage.some(k) : S.stage.none;
-  };
-  if (state.total) {
-    const show = () => {
-      $('#n').textContent = S.ask.count(n);
-      $('#p').textContent = percent(clashChance(state.rows, state.total, n));
-      $('#vt').textContent = S.verdict.text(n);
-      $('#mk').people.value = n;
-      history.replaceState(null, '', `${location.pathname}?n=${n}${location.hash}`);
-    };
-    document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
-      const next = Math.min(10, Math.max(2, n + Number(b.dataset.step)));
-      if (next === n) return;
-      n = next;
-      show();
-      draw(true);
-    }));
-    $('#again').addEventListener('click', () => draw(true));
-
-    // Back after a new week: say what this question was last time.
-    try {
-      const k = `seen:${state.slug}`;
-      const was = JSON.parse(localStorage.getItem(k) || 'null');
-      const p3 = percent(clashChance(state.rows, state.total, 3));
-      if (was && was.week < state.week) $('#round').textContent = S.verdict.since(was.week, was.p, p3);
-      localStorage.setItem(k, JSON.stringify({ week: state.week, p: p3 }));
-    } catch { /* no storage: nothing to compare with */ }
-
-    const mk = $('#mk');
-    const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-    mk.day.min = kst;
-    document.querySelectorAll('[data-take]').forEach((a) => a.addEventListener('click', (e) => {
-      e.preventDefault();
-      mk.take.value = a.dataset.take;
-      $('#make').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      mk.title.focus({ preventScroll: true });
-    }));
-    mk.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const msg = mk.querySelector('.msg');
-      const button = mk.querySelector('button');
-      msg.textContent = '';
-      button.disabled = true;
-      try {
-        const r = await post('/api/rooms', Object.fromEntries(new FormData(mk)));
-        if (r.room) location.href = `/r/${r.room}${mk.take.value ? `#${encodeURIComponent(mk.take.value)}` : ''}`;
-        else msg.textContent = S.make.error[r.error] || S.state.send;
-      } catch { msg.textContent = S.state.send; }
-      button.disabled = false;
+if (state.kind === 'home') {
+  let chosen = new Set(state.chosen);
+  const table = $('#table');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // Every bundle travels from where it lay to where it belongs now.
+  const draw = () => {
+    const was = new Map([...table.querySelectorAll('[data-k]')].map((li) => [li.dataset.k, li.getBoundingClientRect()]));
+    const meds = [...chosen];
+    table.innerHTML = tableHtml(state.rows, state.total, meds);
+    $('#quotes').innerHTML = quotesHtml(state.rows, meds);
+    $('#hint').hidden = meds.length > 0;
+    document.querySelectorAll('[data-med]').forEach((a) => a.setAttribute('aria-pressed', chosen.has(a.dataset.med)));
+    if (calm.matches) return;
+    [...table.querySelectorAll('[data-k]')].forEach((li, n) => {
+      const from = was.get(li.dataset.k);
+      const to = li.getBoundingClientRect();
+      const aside = Boolean(li.closest('.aside'));
+      const start = from ? `translate(${from.x - to.x}px, ${from.y - to.y}px)` : 'translateY(-40px)';
+      li.animate([{ transform: start, opacity: from ? 1 : 0 }, { transform: 'none', opacity: 1 }], { duration: aside ? 620 : 380, delay: aside ? n * 70 : 0, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
     });
-  }
-}
-
-if (state.kind === 'room') {
-  $('#share').addEventListener('click', async () => {
-    const url = location.origin + location.pathname;
-    try {
-      if (navigator.share) return await navigator.share({ title: state.title, text: S.room.shareText(state.title), url });
-      await navigator.clipboard.writeText(url);
-      toast(S.room.copied);
-    } catch (err) { if (err.name !== 'AbortError') prompt(S.room.share, url); }
+  };
+  $('#meds').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-med]');
+    if (!a || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    const id = a.dataset.med;
+    if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
+    history.replaceState(null, '', chosen.size === 1 ? `/m/${encodeURIComponent(medBy([...chosen][0]).path)}` : '/');
+    draw();
   });
-  const f = $('#pickform');
-  if (f) {
-    const store = `gift:${state.id}`;
-    let token = null;
-    try { token = localStorage.getItem(store); } catch { /* private mode: the token lives for this visit */ }
-    const known = Boolean(token);
-    token ||= crypto.randomUUID();
-    const msg = f.querySelector('.msg');
-    const seats = (chosen) => {
-      const total = Math.max(state.people, chosen);
-      $('#chosen').textContent = S.room.chosen(chosen, total);
-      [...$('#table').children].forEach((li, i) => li.classList.toggle('seat', i >= chosen));
-    };
-    const norm = (s) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-    const warn = () => {
-      const g = norm(f.gift.value);
-      const hit = g.length > 1 && state.rows.find((r) => { const x = norm(r.name); return x.includes(g) || g.includes(x); });
-      $('#warn').textContent = hit ? S.room.warn(hit.count, state.total) : '';
-    };
-    f.gift.addEventListener('input', warn);
-    if (location.hash) {
-      try { f.gift.value = decodeURIComponent(location.hash.slice(1)).slice(0, 40); } catch { /* not a gift name */ }
-      warn();
-    }
-    const me = () => post(`/api/rooms/${state.id}/me`, { token });
-    if (known) me().then((r) => {
-      if (!r.mine) return;
-      f.nick.value = r.mine.nick;
-      f.gift.value = r.mine.gift;
-      f.querySelector('button').textContent = S.room.change;
-      msg.className = 'msg good';
-      msg.textContent = S.room.mine(r.mine.gift);
-      warn();
-    }).catch(() => {});
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const button = f.querySelector('button');
-      button.disabled = true;
-      msg.textContent = '';
-      try {
-        const r = await post(`/api/rooms/${state.id}/pick`, { token, nick: f.nick.value, gift: f.gift.value });
-        msg.className = `msg ${r.ok ? 'good' : ''}`;
-        msg.textContent = r.ok ? S.room.ok : r.clash ? S.room.clash : S.room.error[r.error] || S.state.send;
-        $('#table').classList.toggle('bump', Boolean(r.clash));
-        if (r.ok) {
-          try { localStorage.setItem(store, token); } catch { /* see above */ }
-          button.textContent = S.room.change;
-          seats((await me()).chosen);
-        }
-        if (r.clash) { $('#warn').textContent = ''; f.gift.select(); }
-      } catch { msg.className = 'msg'; msg.textContent = S.state.send; }
-      button.disabled = false;
+  $('#meds').addEventListener('keydown', (e) => { if (e.key === ' ' && e.target.matches('[data-med]')) { e.preventDefault(); e.target.click(); } });
+  const make = async (meds) => { const f = await post('/api/family', { meds }); if (!f.id) throw new Error('family'); location.href = `/f/${f.id}`; };
+  $('#unknown').addEventListener('click', once($('#unknown'), () => make([])));
+  $('#save').addEventListener('click', once($('#save'), () => make([...chosen])));
+}
+
+if (state.kind === 'ask') {
+  const form = $('#answer');
+  const msg = form.querySelector('.msg');
+  const boxes = [...form.querySelectorAll('input')];
+  // "안 먹어요" and "잘 모르겠어요" stand alone.
+  form.addEventListener('change', (e) => {
+    const alone = ['none', 'unsure'].includes(e.target.value);
+    if (e.target.checked) for (const b of boxes) if (b !== e.target && (alone || ['none', 'unsure'].includes(b.value))) b.checked = false;
+    msg.textContent = '';
+  });
+  if ('speechSynthesis' in window) {
+    $('#listen').hidden = false;
+    $('#listen').addEventListener('click', () => {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(S.ask.voice);
+      u.lang = 'ko-KR';
+      u.rate = 0.85;
+      const v = speechSynthesis.getVoices().find((x) => x.lang.replace('_', '-') === 'ko-KR');
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
     });
   }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const meds = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (!meds.length) { msg.textContent = S.ask.pick; return; }
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const r = await post(`/api/ask/${state.id}`, { meds });
+      if (!r.ok) throw new Error('ask');
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      $('.parent').replaceChildren(Object.assign(document.createElement('h1'), { textContent: S.ask.done, tabIndex: -1 }));
+      $('.parent h1').focus();
+    } catch { msg.textContent = S.state.send; button.disabled = false; }
+  });
+}
+
+if (state.kind === 'family') {
+  const api = (act, body, quiet) => post(`/api/family/${state.id}/${act}`, body, quiet);
+  const here = `${location.origin}/f/${state.id}`;
+  $('#share').addEventListener('click', () => share(S.family.title, S.family.shareText, here));
+  $('#feed').href = `webcal://${location.host}/f/${state.id}.ics`;
+  $('#gcal').href = `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(`webcal://${location.host}/f/${state.id}.ics`)}`;
+  $('#askparent')?.addEventListener('click', () => share(S.ask.title, S.family.askText, `${location.origin}/a/${state.ask}`));
+  $('#reask')?.addEventListener('click', (e) => once(e.currentTarget, async () => { await api('set', { meds: [] }); location.reload(); })());
+  if (state.waiting) {
+    const look = async () => {
+      if (!document.hidden) { const r = await api('look', {}, true).catch(() => null); if (r?.meds) return location.reload(); }
+      setTimeout(look, 4000);
+    };
+    setTimeout(look, 3000);
+  }
+  const send = (form, act) => form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = form.querySelector('.msg');
+    const button = form.querySelector('button');
+    button.disabled = true;
+    msg.textContent = '';
+    try {
+      const r = await api(act, Object.fromEntries(new FormData(form)));
+      if (r.ok) return location.reload();
+      msg.textContent = S.family.error[r.error] || S.state.send;
+    } catch { msg.textContent = S.state.send; }
+    button.disabled = false;
+  });
+  send($('#give'), 'given');
+  send($('#set'), 'set');
+  document.querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', once(b, async () => { await api('ungive', { n: b.dataset.n }); location.reload(); })));
+  $('#delete').addEventListener('click', async () => {
+    if (!confirm(S.family.sure)) return;
+    await once($('#delete'), async () => { await api('delete'); toast(S.family.gone); setTimeout(() => { location.href = '/'; }, 900); })();
+  });
 }

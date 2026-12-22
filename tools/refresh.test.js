@@ -2,82 +2,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sampleGet } from '../lib/sample.js';
-import { getIndex, getTopic, rareNames } from '../lib/data.js';
-import { firstNames, group } from '../public/assets/math.js';
+import { load, TOPICS, whole } from '../lib/data.js';
 
-test('rare names: said twice or more, never a first name or its variant', () => {
-  const x = (s) => ({ slug: s, name: s });
-  const answers = Array.from({ length: 24 }, (_, i) => ({ ai: 'a', week: 'w', names: [x('top'), x('second'), ...(i < 3 ? [x('few'), x('top deluxe')] : []), ...(i === 5 ? [x('once')] : [])] }));
-  assert.deepEqual(rareNames(answers, firstNames(group(answers)).rows).map((r) => r.slug), ['few']);
+test('a week is shown only when all ten questions are kept', () => {
+  assert.deepEqual(whole(['b', 'a'], (slug, w) => w === 'a' || slug !== TOPICS[3].slug), ['a']);
 });
 
-test('variants and spellings of one brand count as one gift, and the exact names stay visible', () => {
-  const a = (name) => ({ ai: 'a', week: 'w', names: [{ slug: name, name }] });
-  const { total, rows } = firstNames(group(['정관장 (KGC인삼공사 브랜드)', '정관장 에브리타임', 'Godiva', '고디바 골드 컬렉션', '안동소주', '안동소주일품'].map(a)));
-  assert.equal(total, 6);
-  assert.deepEqual(rows.map((r) => [r.name, r.count]).sort(), [['고디바', 2], ['안동소주', 1], ['안동소주일품', 1], ['정관장', 2]]);
-  assert.deepEqual(rows.find((r) => r.name === '정관장').variants.map((v) => v.slug), ['정관장 (KGC인삼공사 브랜드)', '정관장 에브리타임']);
-});
-
-test('a new completed week is read once, older weeks come from the store', async () => {
+test('weeks fill up without a burst, are read once, and a new week appears whole', async () => {
   const store = new Map();
   const DB = { prepare: (sql) => ({ bind: (...v) => ({
     first: async () => store.get(v[0]) ?? null,
-    run: async () => { assert.match(sql, /^INSERT/); store.set(v[0], { v: v[1], at: v[2] }); },
+    all: async () => ({ results: [...store].filter(([k]) => k >= v[0] && k < v[1]).map(([k, x]) => ({ k, v: x.v })) }),
+    run: async () => { store.set(v[0], { v: v[1], at: v[2] }); },
   }) }) };
   const env = { DB, GENRANK_API_KEY: 'test-key' };
   let clock = Date.parse('2026-12-21T00:00:00Z');
-  let extra = null; // the week that appears later
+  let extra = null;
   let calls = [];
   const realNow = Date.now, realFetch = globalThis.fetch;
   Date.now = () => clock;
-  globalThis.fetch = async (u) => {
+  const api = async (u) => {
     const url = new URL(u);
     const path = url.pathname.replace('/api/v2', '');
-    calls.push(path + (url.searchParams.get('week') ? `@${url.searchParams.get('week')}` : ''));
-    if (path === '/runs') {
-      const r = sampleGet(path, url.searchParams);
-      if (extra) r.runs.unshift({ ...r.runs[0], ...extra });
-      return Response.json(r);
-    }
+    calls.push(path);
+    if (path === '/runs') { const r = sampleGet(path, url.searchParams); if (extra) r.runs.unshift({ ...r.runs[0], ...extra }); return Response.json(r); }
     if (url.searchParams.get('week') === '2026-12-27') url.searchParams.set('week', '2026-12-20');
     return Response.json(sampleGet(path, url.searchParams));
   };
+  globalThis.fetch = api;
   try {
-    let i = await getIndex(env);
-    await getTopic(env, i, i.topics[0].slug);
+    assert.deepEqual((await load(env)).weeks, ['2026-12-20']); // the first visit reads the newest week only
+    assert.equal(calls.length, 11);
+    for (let i = 0; i < 3; i++) await load(env);
     calls = [];
-    i = await getIndex(env);
-    await getTopic(env, i, i.topics[0].slug);
+    const full = await load(env);
+    assert.equal(full.weeks.length, 4);
     assert.deepEqual(calls, []);
+    assert.ok(full.topics[0].drug === 0 && full.topics[1].drug > 0);
 
     clock += 2 * 3600e3;
     extra = { week_start: '2026-12-27', status: 'running' };
-    assert.equal((await getIndex(env)).weeks[0], '2026-12-20'); // not shown while still being measured
+    assert.equal((await load(env)).weeks[0], '2026-12-20'); // still being measured
     clock += 2 * 3600e3;
     extra.status = 'completed';
-    i = await getIndex(env);
-    assert.equal(i.weeks[0], '2026-12-27');
-    calls = [];
-    await getTopic(env, i, i.topics[0].slug);
-    assert.deepEqual(calls, ['/questions/products-best-general-2/results@2026-12-27']);
-
-    // With a place to put work after the page, an old index never makes the visitor wait.
-    clock += 2 * 3600e3;
-    globalThis.fetch = () => new Promise(() => {}); // an API that never answers
     const jobs = [];
-    assert.equal((await getIndex(env, (p) => jobs.push(p))).weeks[0], '2026-12-27');
-    assert.equal(jobs.length, 1);
+    assert.equal((await load(env, (p) => jobs.push(p))).weeks[0], '2026-12-20'); // sent at once, the new week is read afterwards
+    await Promise.all(jobs);
+    assert.equal((await load(env)).weeks[0], '2026-12-27');
 
-    // A week that is known but not read yet: four older weeks are shown, the new one is fetched afterwards.
-    store.delete('live:answers:products-best-general-2:2026-12-27');
-    const t = await getTopic(env, i, i.topics[0].slug, (p) => jobs.push(p));
-    assert.deepEqual([t.weeks.length, t.weeks[0], t.partial], [4, '2026-12-20', false]);
+    // An API that never answers does not delay a visitor.
+    clock += 2 * 3600e3;
+    globalThis.fetch = () => new Promise(() => {});
+    assert.equal((await load(env, () => {})).weeks[0], '2026-12-27');
 
-    // No new week for nine days after the last one: the page says so.
     clock += 16 * 24 * 3600e3;
     globalThis.fetch = async () => Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
-    const late = await getIndex(env);
+    const late = await load(env);
     assert.deepEqual([late.late, late.weeks[0]], [true, '2026-12-27']);
   } finally { Date.now = realNow; globalThis.fetch = realFetch; }
 });

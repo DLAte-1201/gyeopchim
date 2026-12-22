@@ -23,9 +23,9 @@ try {
   await mock('/_mode?m=ok'); await mock('/_log');
   r = await at('/');
   const first = await mock('/_log');
-  expect('live page has the result and no sample label', r.status === 200 && /id="p">\d+/.test(r.text) && !r.text.includes('예시 데이터'));
+  expect('live page has the result and no sample label', r.status === 200 && r.text.includes('id="table"') && !r.text.includes('예시 데이터'));
   expect('calls of the first visit', first.length > 0 && first.length < 50, `n=${first.length}`);
-  for (let i = 0; i < 5; i++) await at('/');
+  for (let i = 0; i < 6; i++) { await at('/'); await new Promise((ok) => setTimeout(ok, 700)); }
   await mock('/_log');
   await Promise.all([at('/'), at('/'), at('/')]);
   expect('kept answers are reused', (await mock('/_log')).length === 0);

@@ -2,5 +2,5 @@
   "scripts": {
     "db": "npx --yes wrangler d1 execute gyeopchim --local --file schema.sql",
     "dev": "npx --yes wrangler pages dev --port 8791",
-    "test": "node --test tools/logic.test.js tools/refresh.test.js"
+    "test": "node --test tools/rules.test.js tools/refresh.test.js"
   } }
