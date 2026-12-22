@@ -1,0 +1,8 @@
+name = "gyeopchim"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gyeopchim"
+database_id = "912625a4-f015-4a87-b412-dc72337fa574"

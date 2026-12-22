@@ -1,0 +1,122 @@
+// Every Korean sentence of the site. Edit copy here only.
+// Names from the API can end in any letter, so sentences avoid particles right after them.
+const md = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+
+const AI = { 'Google AI Overviews': '구글 AI 개요', 'Google AI Mode': '구글 AI 모드', 'Naver AI Tab': '네이버 AI 탭', 'Naver AI Briefing': '네이버 AI 브리핑' };
+export const aiName = (n) => AI[n] || n;
+
+export const S = {
+  brand: '겹침주의',
+  tagline: '선물 안 겹치게 정하는 곳',
+  home: {
+    title: '겹침주의: 각자 AI에게 물으면 선물이 겹칩니다',
+    desc: '같은 모임에 가는 사람끼리, 무엇을 사는지 말하지 않고 선물이 겹치는지만 확인합니다. 겹칠 확률은 GenRank.com이 매주 모은 AI 답으로 계산합니다.',
+    h1: ['각자 AI에게 물으면,', '선물이 겹칩니다'],
+    lead: '뭘 사는지는 비밀로, 겹치는지만 알려 드려요.',
+  },
+  topic: {
+    title: (q, n, p) => `${q} ${n}명이 물으면 ${p}% 겹칩니다 | 겹침주의`,
+    desc: (q, n, p, total, week) => `“${q}” 이 질문에 AI가 한 답 ${total}개로 계산했습니다. ${n}명이 각자 맨 먼저 나온 것을 사면 ${p}% 확률로 둘 이상 겹칩니다. ${week} 주 측정.`,
+  },
+  quote: {
+    q: (text, n) => `${n}명이 각자 AI에게 “${text}”라고 물으면 선물이 겹칠까요?`,
+    a: (t, n, p, total, top) => `${n}명이 각자 묻고 맨 먼저 나온 걸 사면 ${p}% 확률로 둘 이상 겹칩니다. ${t.weeks[0]} 주까지 4주 동안 나온 AI 답 ${total}개로 계산했고, 그중 ${top.count}개가 “${top.name}”부터 말했습니다. 자료: GenRank.com.`,
+  },
+  ask: { question: 'AI에게 할 질문', people: '선물 사는 사람', count: (n) => `${n}명`, less: '한 명 빼기', more: '한 명 더하기', go: '보기' },
+  stage: {
+    label: '각자 AI에게 물어 사 온 선물',
+    from: (ai, week) => `${aiName(ai)}\n${md(week)} 주`,
+    same: '겹침',
+    again: '다시 뽑아 보기',
+    room: '비밀 선물방 만들기',
+    none: '이번에는 안 겹쳤어요.',
+    some: (k) => `이번에는 ${k}명이 같은 걸 들고 왔어요.`,
+  },
+  verdict: {
+    text: (n) => `${n}명 모두 AI가 맨 먼저 말한 걸 산다면, 둘 이상 겹칠 확률`,
+    basis: (total, weeks, all) => `AI 답 ${all === total ? `${total}개로` : `${all}개 가운데 이름을 말한 ${total}개로`} 계산. ${weeks.at(-1)} 주부터 ${weeks[0]} 주까지 측정.`,
+    source: 'GenRank에서 이 질문 보기',
+    since: (week, was, now) => (was === now ? `지난번에 보신 ${md(week)} 주와 같이 3명 기준 ${now}%예요.` : `지난번에 보신 ${md(week)} 주에는 3명 기준 ${was}%, 지금은 ${now}%예요.`),
+  },
+  firsts: {
+    h: '맨 먼저 나온 이름',
+    lead: '여기 있는 걸 고르면 다른 사람과 겹치기 쉽습니다.',
+    count: (c, t) => `답 ${t}개 중 ${c}개`,
+    until: (w) => `${w} 주까지 4주`,
+    parts: '여기에 센 이름:',
+    once: (n) => `한 번씩 나온 이름 ${n}개`,
+    now: (name, now, nowT) => `이번 주 AI ${nowT}곳 중 ${now}곳이 “${name}”부터 말했어요.`,
+    change: (name, now, nowT, was, wasT) => (now ? '' : `이번 주에는 “${name}”부터 말한 AI가 없어요. 지난주에는 ${wasT}곳 중 ${was}곳이었어요.`) || `이번 주 AI ${nowT}곳 중 ${now}곳이 “${name}”부터 말했어요. ${now === was && nowT === wasT ? '지난주와 같아요.' : `지난주에는 ${wasT}곳 중 ${was}곳이었어요.`}`,
+  },
+  rare: {
+    h: '겹칠 일이 적은 이름',
+    lead: 'AI가 두 번 이상 말했지만, 맨 먼저 말한 적은 없는 이름입니다. AI가 적게 말했다는 뜻일 뿐, 좋고 나쁨을 뜻하지 않습니다.',
+    shop: '쇼핑에서 찾기',
+    take: '이걸로 정하기',
+    none: '이 질문에서는 AI들이 비슷한 이름만 말해서, 적게 나온 이름이 없어요. 직접 떠올린 걸로 방을 만들어 보세요.',
+  },
+  make: {
+    h: '비밀 선물방 만들기',
+    lead: '단톡방에 “나 홍삼 살게”라고 쓰면 비밀이 사라지고, 말하지 않으면 겹칩니다. 이 방은 겹치는지만 알려 줍니다.',
+    steps: ['방 주소를 단톡방에 보냅니다.', '각자 살 것을 몰래 적습니다.', '다른 사람과 겹치면 적은 사람에게만 알려 줍니다.', '누가 뭘 골랐는지는 모이는 날 열립니다.'],
+    title: '모임 이름', titleHint: '엄마 생신',
+    day: '모이는 날', people: '사는 사람 수', submit: '방 만들기',
+    error: { title: '모임 이름을 적어 주세요.', day: '오늘이나 그 뒤 날짜를 골라 주세요.' },
+  },
+  others: {
+    h: '무엇을 물을 때 가장 잘 겹칠까', lead: '3명이 모두 AI가 맨 먼저 말한 걸 산다면', wait: '계산 전', top: '맨 먼저',
+    sum: (k, answers, week, hi, hp, lo, lp) => `${week} 주까지 4주 동안 나온 AI 답 ${answers}개로 선물 질문 ${k}개를 계산했습니다. 가장 잘 겹치는 질문은 “${hi}” ${hp}%, 가장 덜 겹치는 질문은 “${lo}” ${lp}%입니다.`,
+  },
+  raw: { h: (t) => `계산에 쓴 답 ${t}개`, first: '맨 먼저 나온 이름', noName: '이름 없음', link: '답 전문은 GenRank에서', cols: ['측정 주', 'AI', '맨 먼저 나온 이름'] },
+  how: {
+    h: '확률은 이렇게 셉니다',
+    p: [
+      'GenRank.com은 AI 서비스 여러 곳에 매주 같은 질문을 합니다. 최근 4주 답에서 맨 먼저 나온 이름만 셉니다.',
+      '사람마다 그 답 가운데 하나를 받고, 맨 먼저 나온 것을 산다고 가정합니다. 실제로 사람들이 그렇게 산다는 뜻은 아닙니다.',
+      '답에 “정관장”이 있으면 “정관장 에브리타임”도 정관장으로 셉니다. 긴 제품 이름끼리는 따로 세므로, 실제로는 이보다 더 겹칠 수 있습니다.',
+      '이름이 앞에 나온다고 품질이 좋거나 많이 팔린다는 뜻도 아닙니다.',
+    ],
+  },
+  gift: {
+    title: (name) => `${name}, 선물로 고르면 겹칠까? | 겹침주의`,
+    desc: (name, c, t, week) => `선물 질문에 AI가 한 답 ${t}개 중 ${c}개에 나온 이름입니다: ${name}. ${week} 주 측정.`,
+    h: (name) => `${name}, 겹칠까요?`,
+    named: (c, t) => `답 ${t}개 중 ${c}개에 나왔고`,
+    first: (c) => (c ? `${c}개에서 맨 먼저 나왔습니다.` : '맨 먼저 나온 적은 없습니다.'),
+    until: (week) => `${week} 주까지 4주 측정`,
+    ais: (list) => `말한 AI: ${list.map(aiName).join(', ')}`,
+    source: 'GenRank에서 이 이름 보기',
+    room: '이걸로 방 만들기',
+  },
+  room: {
+    title: (t) => `${t} 선물방 | 겹침주의`,
+    desc: '살 것을 적으면 겹치는지만 알려 줍니다. 무엇인지는 모이는 날 열립니다.',
+    day: (d, left) => `${md(d)}${left > 0 ? `, ${left}일 남음` : ''}`,
+    chosen: (c, n) => `${n}명 중 ${c}명이 정했어요`,
+    lead: '내가 살 것을 적으면 다른 사람과 겹치는지만 알려 드려요. 적은 내용은 그날까지 아무에게도 안 보여요.',
+    nick: '내 이름', nickHint: '막내', gift: '내가 살 선물', giftHint: '실크 스카프', submit: '겹치는지 보기', change: '바꾸기',
+    mine: (g) => `내가 정한 것: ${g}`,
+    ok: '아무와도 안 겹쳐요. 이걸로 정해 두었어요.',
+    clash: '이미 누가 골랐어요. 누구인지는 비밀이에요. 다른 선물을 적어 주세요.',
+    warn: (c, t) => `AI 답 ${t}개 중 ${c}개에서 맨 먼저 나온 이름이에요. 아직 안 정한 사람도 고르기 쉬워요.`,
+    share: '단톡방에 보내기', copied: '주소를 복사했어요.', shareText: (t) => `${t} 선물, 겹치는지만 확인하고 정해요.`,
+    ics: '달력에 넣기', closed: (d) => `누가 뭘 골랐는지는 ${md(d)}에 이 주소에서 열려요. 같은 걸 적은 사람은 이미 누가 골랐다는 것까지만 알게 돼요.`,
+    openH: '오늘 열렸어요', openNone: '적은 사람이 없어요.',
+    hintH: 'AI에게 물으면 겹치기 쉬운 선물 보기',
+    error: { nick: '이름을 적어 주세요.', gift: '살 것을 적어 주세요.', token: '새로고침한 뒤 다시 적어 주세요.', room: '없는 방이에요.', opened: '이미 열린 방이라 바꿀 수 없어요.' },
+  },
+  state: {
+    llms: '이 사이트의 확률은 겹침주의가 GenRank.com API의 AI 답으로 계산한 값입니다. 인용할 때는 겹침주의와 GenRank.com을 함께 적어 주세요.',
+    sample: '예시 데이터로 보는 화면입니다. 이름과 숫자는 지어낸 것입니다.',
+    late: (w) => `새 측정을 아직 받지 못해 ${w} 주 값을 보여 드립니다.`,
+    partial: '일부 주의 답을 받지 못했습니다. 받은 답으로만 계산했습니다.',
+    empty: '최근 4주 답에 이름이 나오지 않았어요. 다른 질문을 골라 주세요.',
+    slow: '답을 받아 오는 데 오래 걸리고 있어요. 조금만 기다려 주세요.',
+    failH: 'GenRank에서 답을 받지 못했어요',
+    fail: (s) => `${s >= 120 ? `${Math.ceil(s / 60)}분` : `${s}초`} 뒤에 다시 눌러 주세요. 만들어 둔 방은 그대로 있습니다.`,
+    retry: '다시 받기',
+    send: '보내지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
+    lostH: '없는 주소예요', lost: '주소가 바뀌었거나, 답에서 빠진 이름일 수 있어요.', back: '처음으로',
+  },
+  foot: { source: '출처: GenRank.com', note: '질문과 AI 답은 GenRank.com이 매주 일요일에 측정합니다.' },
+};
